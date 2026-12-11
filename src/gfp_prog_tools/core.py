@@ -299,16 +299,19 @@ def Calculate_student_t_confidence_interval(mean, std, n, ci=0.95):
     Returns
     -------
     d : float or numpy.ndarray
-        Half-width of the interval: mean ± d.
+        Half-width of the interval: mean ± d. 0 when std = 0 (identical replicates).
     err : numpy.ndarray
-        [lower, upper] bounds.
+        [lower, upper] bounds ([mean, mean] when std = 0; NaN when n < 2).
     """
-    sem = std/np.sqrt(n)  # standard error of the mean
+    sem = np.asarray(std/np.sqrt(n), dtype=float)  # standard error of the mean
+    zero = sem == 0  # identical replicates: no spread, zero-width interval
     # Student t interval with n-1 degrees of freedom: mean ± t_{(1+ci)/2, n-1} × s/√n
     # (e.g. ci=0.95, n=10 -> t_{0.975, 9} = 2.262)
     # scipy.stats.t.interval returns the bounds containing a probability ci of a
     # t distribution with df degrees of freedom, centred on loc and scaled by scale
-    err = np.array(t.interval(ci, df=np.asarray(n)-1, loc=mean, scale=sem), dtype=float)  # [lower, upper]
+    # (scale must be > 0, so a placeholder scale of 1 is used where sem = 0 and replaced below)
+    err = np.array(t.interval(ci, df=np.asarray(n)-1, loc=mean, scale=np.where(zero, 1.0, sem)), dtype=float)  # [lower, upper]
+    err = np.where(zero, np.asarray(mean, dtype=float), err)  # [mean, mean] where std = 0
     d = (err[1]-err[0])/2  # half-width: mean ± d
     return d, err
 
@@ -333,15 +336,18 @@ def Calculate_normal_confidence_interval(mean, std, n, ci=0.95):
     Returns
     -------
     d : float or numpy.ndarray
-        Half-width of the interval: mean ± d.
+        Half-width of the interval: mean ± d. 0 when std = 0.
     err : numpy.ndarray
-        [lower, upper] bounds.
+        [lower, upper] bounds ([mean, mean] when std = 0).
     """
-    sem = std/np.sqrt(n)  # standard error of the mean
+    sem = np.asarray(std/np.sqrt(n), dtype=float)  # standard error of the mean
+    zero = sem == 0  # no spread: zero-width interval
     # Normal interval: mean ± z_{(1+ci)/2} × σ/√n   (ci=0.95 -> z_{0.975} = 1.960)
     # scipy.stats.norm.interval returns the bounds containing a probability ci of a
     # normal distribution with mean loc and standard deviation scale
-    err = np.array(norm.interval(ci, loc=mean, scale=sem), dtype=float)  # [lower, upper]
+    # (scale must be > 0, so a placeholder scale of 1 is used where sem = 0 and replaced below)
+    err = np.array(norm.interval(ci, loc=mean, scale=np.where(zero, 1.0, sem)), dtype=float)  # [lower, upper]
+    err = np.where(zero, np.asarray(mean, dtype=float), err)  # [mean, mean] where std = 0
     d = (err[1]-err[0])/2  # half-width: mean ± d
     return d, err
 
@@ -364,9 +370,10 @@ def Calculate_confidence_interval_from_sample(data, ci=0.95, distribution="stude
     mean : float
         Sample mean.
     d : float
-        Half-width of the interval: mean ± d.
+        Half-width of the interval: mean ± d. 0 if all values are identical
+        (n >= 2); NaN if fewer than 2 values remain.
     err : numpy.ndarray
-        [lower, upper] bounds.
+        [lower, upper] bounds ([mean, mean] if all values are identical).
     """
     x = np.asarray(data, dtype=float)  # sample as array
     x = x[~np.isnan(x)]  # drop missing values
@@ -405,16 +412,20 @@ def Calculate_student_t_confidence_interval_curve_fit(popt, pcov, n, ci=0.95):
     Returns
     -------
     d : numpy.ndarray
-        Half-width for each parameter: popt[i] ± d[i].
+        Half-width for each parameter: popt[i] ± d[i] (0 when its standard error is 0,
+        e.g. an exact fit).
     err : numpy.ndarray
         Array of shape (p, 2): [lower, upper] for each parameter.
     """
     popt = np.asarray(popt, dtype=float)  # fitted parameters
     se = np.sqrt(np.diag(pcov))  # standard error of each parameter (already a standard error: no further /√n)
+    zero = se == 0  # parameters without spread: zero-width interval
     dof = n-popt.size  # residual degrees of freedom: data points - fitted parameters
     # Student t interval on each parameter: θ_i ± t_{(1+ci)/2, n-p} × SE(θ_i)
     # scipy.stats.t.interval returns (lower, upper) arrays, one value per parameter
-    err = np.column_stack(t.interval(ci, df=dof, loc=popt, scale=se))  # [lower, upper] per parameter
+    # (scale must be > 0, so a placeholder scale of 1 is used where se = 0 and replaced below)
+    err = np.column_stack(t.interval(ci, df=dof, loc=popt, scale=np.where(zero, 1.0, se)))  # [lower, upper] per parameter
+    err[zero] = popt[zero, None]  # [popt, popt] where se = 0
     d = (err[:, 1]-err[:, 0])/2  # half-width: popt[i] ± d[i]
     return d, err
 
@@ -439,15 +450,18 @@ def Calculate_normal_confidence_interval_curve_fit(popt, pcov, ci=0.95):
     Returns
     -------
     d : numpy.ndarray
-        Half-width for each parameter: popt[i] ± d[i].
+        Half-width for each parameter: popt[i] ± d[i] (0 when its standard error is 0).
     err : numpy.ndarray
         Array of shape (p, 2): [lower, upper] for each parameter.
     """
     popt = np.asarray(popt, dtype=float)  # fitted parameters
     se = np.sqrt(np.diag(pcov))  # standard error of each parameter
+    zero = se == 0  # parameters without spread: zero-width interval
     # Normal interval on each parameter: θ_i ± z_{(1+ci)/2} × SE(θ_i)
     # scipy.stats.norm.interval returns (lower, upper) arrays, one value per parameter
-    err = np.column_stack(norm.interval(ci, loc=popt, scale=se))  # [lower, upper] per parameter
+    # (scale must be > 0, so a placeholder scale of 1 is used where se = 0 and replaced below)
+    err = np.column_stack(norm.interval(ci, loc=popt, scale=np.where(zero, 1.0, se)))  # [lower, upper] per parameter
+    err[zero] = popt[zero, None]  # [popt, popt] where se = 0
     d = (err[:, 1]-err[:, 0])/2  # half-width: popt[i] ± d[i]
     return d, err
 

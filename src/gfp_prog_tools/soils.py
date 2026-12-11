@@ -8,7 +8,12 @@ Created on Thu Oct 14 14:41:16 2021
 # File containing soil class and sub classes for different soils
 import copy
 import itertools
+import os
 import numpy as np
+import pandas as pd
+import seaborn as sns
+from matplotlib import pyplot as plt
+from .core import Set_graph_params, Save_figure, Wrap_linestyle, Wrap_marker
 
 PATM_MPA = 0.101325  # atmospheric pressure [MPa], scales the Taiebat-type bulk modulus so that K is in MPa
 
@@ -173,9 +178,24 @@ def _Get_corner_bounds(func, centres, half_widths):
 class Soil:
     """ Defines general properties of ss"""
 
-    def __init__(s, name, Id):
-        s.name = name
-        s.Id=Id
+    def __init__(s, name, Id=None):
+        """
+        Create a soil instance.
+
+        Parameters
+        ----------
+        name : str
+            Name of the soil or specimen.
+        Id : float, optional
+            Density index [-]. None (default): keep the class value (meaningful for sands only).
+
+        Returns
+        -------
+        None
+        """
+        s.name = name  # soil or specimen name
+        if Id is not None:
+            s.Id = Id  # density index [-]
 
     def Reset(s):
         s.Id = 10000.0  # density index
@@ -212,6 +232,7 @@ class Soil:
     #error margins
     err_e = -1 #error on e 
     err_rhod = -1 #error on rhod
+    err_rhos = 25.0 # estimate error on rhos (kg/m³)
     err_n = -1 # error on n
 
     def Get_e0(s):  # get initial void index #checked
@@ -226,7 +247,91 @@ class Soil:
     def Get_e(s, n):  # get void index from porosity #checked
         """get void index from porosity"""
         return n/(1-n)
-    
+
+    def Get_n_from_rhod(s, rhod, calculate_ci=False, rhodci=[0, 0], rhosci=[0, 0]):
+        """
+        Porosity from dry density and the specific mass of the grains s.rhos: n = 1 - rhod/rhos.
+
+        Parameters
+        ----------
+        rhod : float or np.ndarray
+            Dry density [kg/m3] (same unit as s.rhos).
+        calculate_ci : bool, optional
+            If True, also return the bounds of n over the intervals on rhod and rhos (default False).
+        rhodci : list of float, optional
+            [min, max] of rhod, used if calculate_ci (default [0, 0]).
+        rhosci : list of float, optional
+            [min, max] of rhos, used if calculate_ci (default [0, 0]).
+
+        Returns
+        -------
+        float or np.ndarray
+            n [-] if calculate_ci is False.
+        tuple (n, half-width, mini, maxi)
+            If calculate_ci is True; bounds from every combination of the rhod and rhos bounds.
+        """
+        # Porosity from densities: n = 1 - rhod/rhos
+        n = 1-rhod/s.rhos  # porosity [-]
+        if not calculate_ci:
+            return n
+        mini, maxi = _Get_corner_bounds(lambda rd, rs: 1-rd/rs,
+                                        [np.mean(rhodci), np.mean(rhosci)],
+                                        [np.diff(rhodci)[0]/2, np.diff(rhosci)[0]/2])  # bounds of n [-]
+        return n, (maxi-mini)/2, mini, maxi
+
+    def Get_e_from_n(s, n, calculate_ci=False):
+        """
+        Void ratio from porosity: e = n/(1 - n).
+
+        Parameters
+        ----------
+        n : float or np.ndarray
+            Porosity [-].
+        calculate_ci : bool, optional
+            If True, also return the bounds of e for n ± s.err_n (default False).
+
+        Returns
+        -------
+        float or np.ndarray
+            e [-] if calculate_ci is False.
+        tuple (e, half-width, mini, maxi)
+            If calculate_ci is True (e increases with n, so the bounds come from n ± err_n).
+        """
+        e = n/(1-n)  # void ratio [-]
+        if not calculate_ci:
+            return e
+        mini = (n-s.err_n)/(1-(n-s.err_n))  # lower bound of e
+        maxi = (n+s.err_n)/(1-(n+s.err_n))  # upper bound of e
+        return e, (maxi-mini)/2, mini, maxi
+
+    def Get_Sw_from_thetaw(s, thetaw, calculate_ci=False, thetawci=[0, 0]):
+        """
+        Degree of water saturation from volumetric water content and the porosity s.n: Sw = θw/n.
+
+        Parameters
+        ----------
+        thetaw : float or np.ndarray
+            Volumetric water content [-].
+        calculate_ci : bool, optional
+            If True, also return the bounds of Sw over the intervals on θw (thetawci) and
+            n (s.n ± s.err_n) (default False).
+        thetawci : list of float, optional
+            [min, max] of θw, used if calculate_ci (default [0, 0]).
+
+        Returns
+        -------
+        float or np.ndarray
+            Sw [-] if calculate_ci is False.
+        tuple (Sw, half-width, mini, maxi)
+            If calculate_ci is True.
+        """
+        Sw = thetaw/s.n  # degree of water saturation [-]
+        if not calculate_ci:
+            return Sw
+        mini, maxi = _Get_corner_bounds(lambda tw, n: tw/n, [np.mean(thetawci), s.n],
+                                        [np.diff(thetawci)[0]/2, s.err_n])  # bounds of Sw [-]
+        return Sw, (maxi-mini)/2, mini, maxi
+
     def Get_Id(s, e):  # get void index from porosity #checked
         """get density index from void ratio"""
         return (s.emax-e)/(s.emax-s.emin)
@@ -671,6 +776,90 @@ class Soil:
             mini = np.nanmin(values, axis = 0)
             maxi = np.nanmax(values, axis = 0)
             return value, mini, maxi
+
+    def get_factor_from_length_unit(s, unit):
+        """
+        Ratio between a length unit and the metre.
+
+        Parameters
+        ----------
+        unit : str
+            "m", "mm", "µm" (or "um") or "nm".
+
+        Returns
+        -------
+        float
+            Length of one unit in metres.
+
+        Raises
+        ------
+        ValueError
+            If the unit is not in the list above.
+        """
+        factors = {"m": 1.0, "mm": 1e-3, "µm": 1e-6, "um": 1e-6, "nm": 1e-9}  # unit -> metres
+        if unit not in factors:
+            raise ValueError(f"Unknown length unit '{unit}'. Choose from {list(factors)}.")
+        return factors[unit]
+
+    def plot_granulometry(s, input_file, input_sheet, output_file, fmt="pdf", unit_input="µm", unit_output="µm",
+                          figsize=(10, 6), font="Times New Roman"):
+        """
+        Plot cumulative and discrete grain size distributions from an Excel sheet whose
+        first column holds the sieve diameters and each following column the mass retained
+        (or passing fraction) of one sample.
+
+        Parameters
+        ----------
+        input_file : str
+            Excel file holding the data.
+        input_sheet : str
+            Sheet name.
+        output_file : str
+            Output path without extension; "_cumulative" and "_discrete" are appended.
+        fmt : str, optional
+            Saved file format and extension (default "pdf").
+        unit_input : str, optional
+            Diameter unit in the file (default "µm").
+        unit_output : str, optional
+            Diameter unit on the graph (default "µm").
+        figsize : tuple, optional
+            Figure size in inches (default (10, 6)).
+        font : str, optional
+            Graph font (default "Times New Roman").
+
+        Returns
+        -------
+        tuple of str
+            Paths of the cumulative and discrete figures.
+        """
+        input_rat = s.get_factor_from_length_unit(unit_input)  # input unit in metres
+        output_rat = s.get_factor_from_length_unit(unit_output)  # output unit in metres
+        Set_graph_params(font=font)
+        figs, axes = [], []  # cumulative then discrete figure and axes
+        for ylabel in ("Cumulated passing [%]", "Passing [%]"):
+            fig, ax = plt.subplots(1, 1, tight_layout=True, figsize=figsize)
+            ax.set_xlabel(f"Sieve diameter [{unit_output}]")
+            ax.set_ylabel(ylabel)
+            ax.grid(visible=True, which="minor", color="lightgrey", linestyle="--")
+            ax.grid(visible=True, which="major", color="grey")
+            ax.set_xscale("log")
+            figs.append(fig)
+            axes.append(ax)
+        df = pd.read_excel(input_file, sheet_name=input_sheet)  # diameters then one column per sample
+        colours = sns.color_palette("colorblind", df.shape[1])  # one colour per sample
+        xs = df.iloc[:, 0]*input_rat/output_rat  # diameters in the output unit
+        for i, colname in enumerate(df.columns[1:]):
+            total_mass = df[colname].sum()  # total of the sample column
+            fractions = df[colname]/total_mass*100  # fraction in each class [%]
+            cumsum = df[colname].cumsum()/total_mass*100  # cumulated fraction [%]
+            for ax, ys in zip(axes, (cumsum, fractions)):
+                ax.plot(xs, ys, color=colours[i], linestyle=Wrap_linestyle(i), marker=Wrap_marker(i),
+                        markersize=10, label=colname)
+        for ax in axes:
+            ax.legend()
+        folder, name = os.path.split(output_file)  # output folder and file stem
+        return (Save_figure(figs[0], folder, f"{name}_cumulative", fmt=fmt, transparent=True),
+                Save_figure(figs[1], folder, f"{name}_discrete", fmt=fmt, transparent=True))
 
 # ---------------------------- Sand class---------------------------------------
 class Sand(Soil):
@@ -1412,3 +1601,383 @@ class HostunRF(Sand):
         """Sets and returs modulus reduction parameter gamma_r for Stokoe reduction curve. Uses relation from Goudarzy et al. (2018)"""
         s.gammar = s.gammar100*(peff/Pref)**0.447
         return s.gammar
+
+
+# ---------------------------- Clay class---------------------------------------
+class Clay(Soil):
+    """
+    Class for clays and fine-grained soils. Adds the water retention (van Genuchten),
+    mineralogy, permeability and shear strength attributes used by the volcanic soil
+    classes below. Unknown values are -1 (or "N/A" for text).
+    """
+    rhos = 2.65e3  # specific mass of the grains [kg/m3], generic value for clays
+    data_origin = "N/A"  # unknown origin of the data
+    # Water retention curve, van Genuchten (1980): θ(s) = θr + (θs - θr)/[1 + (α s)^n]^(1 - 1/n)
+    theta_r_vg = -1.0  # residual volumetric water content [-]
+    theta_s_vg = -1.0  # saturated volumetric water content [-]
+    dtheta_s_vg = 0.0  # half-width of the 0.95 ci on theta_s_vg (0 if unknown)
+    alpha_vg = -1.0  # van Genuchten α [1/kPa]
+    dalpha_vg = 0.0  # half-width of the 0.95 ci on alpha_vg (0 if unknown)
+    n_vg = -1.0  # van Genuchten n [-]
+    dn_vg = 0.0  # half-width of the 0.95 ci on n_vg (0 if unknown)
+    wrc_recommended_model = "N/A"  # retention model with the lowest AICc ("vG" or "Durner")
+    allophane = -1.0  # allophane content, Parfitt & Wilson (1985) [% mass]
+    ksat_cm_d = -1.0  # saturated hydraulic conductivity at 20 °C [cm/d]
+    # Effective stress shear strength, from the best χ model of the effective-stress analysis
+    chi_model = "N/A"  # best χ (effective stress parameter) model
+    phi_eff = -1.0  # effective friction angle φ' [deg]
+    phi_eff_ci = (np.nan, np.nan)  # 0.95 ci on phi_eff [deg]
+    c_eff = -1.0  # effective cohesion c' [kPa]
+    c_eff_ci = (np.nan, np.nan)  # 0.95 ci on c_eff [kPa]
+
+    def Get_theta_vg(s, suction):
+        """
+        Volumetric water content from suction with the class van Genuchten parameters.
+
+        Parameters
+        ----------
+        suction : float or np.ndarray
+            Matric suction [kPa].
+
+        Returns
+        -------
+        float or np.ndarray
+            Volumetric water content θ [-].
+        """
+        m = 1-1/s.n_vg  # Mualem constraint m = 1 - 1/n
+        # van Genuchten (1980): θ = θr + (θs - θr)/[1 + (α s)^n]^m
+        return s.theta_r_vg+(s.theta_s_vg-s.theta_r_vg)/(1+(s.alpha_vg*np.asarray(suction, dtype=float))**s.n_vg)**m
+
+    def Get_suction_vg(s, theta):
+        """
+        Matric suction from volumetric water content, inverse of Get_theta_vg.
+
+        Parameters
+        ----------
+        theta : float or np.ndarray
+            Volumetric water content [-], with theta_r_vg < θ <= theta_s_vg.
+
+        Returns
+        -------
+        float or np.ndarray
+            Matric suction [kPa] (NaN outside the valid range).
+        """
+        m = 1-1/s.n_vg  # Mualem constraint m = 1 - 1/n
+        Se = (np.asarray(theta, dtype=float)-s.theta_r_vg)/(s.theta_s_vg-s.theta_r_vg)  # effective saturation [-]
+        Se = np.where((Se > 0) & (Se <= 1), Se, np.nan)  # outside (0, 1]: no solution
+        # Inverse van Genuchten: s = (1/α)[Se^(-1/m) - 1]^(1/n)
+        return (Se**(-1/m)-1)**(1/s.n_vg)/s.alpha_vg
+
+
+# ---------------------------- Volcanic soils ---------------------------------------
+# Default values from the archive of the volcanic soils project. Paths are relative to
+# 06_volcanoes/Drive_maxime; values were computed from these raw files by the scripts of
+# 06_volcanoes/Claude_drive_overview (results in its 05_Particle_density, 02_Hydraulic,
+# 04_Grain_size, 06_Mineralogy_chemistry and 11_Effective_stress folders).
+# Conventions: ± values are half-widths of 0.95 Student t confidence intervals over the
+# replicates; err_n and err_e are propagated from err_rhod and err_rhos by evaluating the
+# formula at every combination of the bounds; n and e are those of the HYPROP rings
+# (undisturbed core samples, field state); D50 and Cu are from laser diffraction after the
+# longest sonication recorded (dispersed state).
+class Tenerife_volcanic_clay(Clay):
+    """Volcanic soils of Tenerife (Canary Islands), horizons A, B and C."""
+    data_origin = "Tenerife (Canary Islands), Drive_maxime archive"
+
+
+class Ecuador_volcanic_clay(Clay):
+    """Volcanic soils of the Cayambe volcano (Ecuador), horizons S1, S2 and S3."""
+    data_origin = "Cayambe (Ecuador), Drive_maxime archive"
+
+
+class Iceland_volcanic_clay(Clay):
+    """Volcanic soils of Iceland, horizons HA, D, CN, E, CJ, F, BP, MP, Eb."""
+    data_origin = "Iceland, Drive_maxime archive (Nell_Islande)"
+
+
+class Tenerife_A(Tenerife_volcanic_clay):
+    """Tenerife horizon A."""
+    rhos = 2812.0  # Résultats/Densité/Pycno.xlsx, sheet Résultats rows 26-28 (pycnometer, mean of 3)
+    err_rhos = 50.8  # same rows
+    rhod = 547.6  # Résultats/Hydro/HYPROP/FichiersBruts_Résultats/HypropFit/Tenerife/{A4full,A5,A6}.bhdx (mean of 3 rings)
+    err_rhod = 51.6  # same files
+    n = 0.805  # 1 - rhod/rhos
+    err_n = 0.022  # propagated from err_rhod, err_rhos
+    e = 4.14  # n/(1 - n)
+    err_e = 0.58  # propagated from err_rhod, err_rhos
+    D50 = 9.89e-3  # [mm] Résultats/Granulo/Laser/RésultatsBruts/A/2022_05_30_Ech A SON 10 mins.xlsx (mean of 3 runs)
+    Cu = 10.02  # same file
+    # vG fit on the HYPROP rings above + WP4C points of Résultats/Hydro/HYPROP/Calculs_SWRC.xlsx (ring A4)
+    theta_r_vg = 0.0  # fitted at its lower bound (not identifiable)
+    theta_s_vg = 0.834  # same fit
+    dtheta_s_vg = 0.028  # same fit
+    alpha_vg = 0.338  # same fit [1/kPa]
+    dalpha_vg = 0.246  # same fit
+    n_vg = 1.131  # same fit
+    dn_vg = 0.059  # same fit
+    wrc_recommended_model = "Durner"  # lowest AICc among vG and Durner fits of the same data
+    allophane = 25.7  # Résultats/Minéralo/Extractions/PyroEtOxa_Tenerife.xls (oxalate and pyrophosphate extractions, mean of 3)
+    # Best χ model of the effective-stress analysis of the triaxial tests in Résultats/Triax (.res files),
+    # suction from the SWRC above (Claude_drive_overview/11_Effective_stress/chi_model_fits.csv)
+    chi_model = "alonso_d1"  # same analysis
+    phi_eff = 32.4  # same analysis
+    phi_eff_ci = (23.8, 38.3)  # same analysis
+    c_eff = 15.1  # same analysis
+    c_eff_ci = (4.6, 25.7)  # same analysis
+
+
+class Tenerife_B(Tenerife_volcanic_clay):
+    """Tenerife horizon B."""
+    rhos = 2748.1  # Résultats/Densité/Pycno.xlsx, sheet Résultats rows 5-7 (pycnometer, mean of 3)
+    err_rhos = 44.2  # same rows
+    rhod = 817.4  # Résultats/Hydro/HYPROP/FichiersBruts_Résultats/HypropFit/Tenerife/{B4,B5,B6}.bhdx (mean of 3 rings)
+    err_rhod = 144.3  # same files
+    n = 0.703  # 1 - rhod/rhos
+    err_n = 0.057  # propagated from err_rhod, err_rhos
+    e = 2.36  # n/(1 - n)
+    err_e = 0.67  # propagated from err_rhod, err_rhos
+    D50 = 4.11e-3  # [mm] Résultats/Granulo/Laser/RésultatsBruts/B/2022_05_30_Ech B SON 10 mins.xlsx (mean of 3 runs)
+    Cu = 5.65  # same file
+    # vG fit on the HYPROP rings above + WP4C points of Résultats/Hydro/HYPROP/Calculs_SWRC.xlsx (ring B4)
+    theta_r_vg = 0.0  # fitted at its lower bound (not identifiable)
+    theta_s_vg = 0.650  # same fit
+    dtheta_s_vg = 0.007  # same fit
+    alpha_vg = 0.0368  # same fit [1/kPa]
+    dalpha_vg = 0.0115  # same fit
+    n_vg = 1.191  # same fit
+    dn_vg = 0.073  # same fit
+    wrc_recommended_model = "Durner"  # lowest AICc among vG and Durner fits of the same data
+    allophane = 3.26  # Résultats/Minéralo/Extractions/PyroEtOxa_Tenerife.xls (mean of 3)
+    # Best χ model of the effective-stress analysis of the triaxial tests in Résultats/Triax (.res files)
+    # (Claude_drive_overview/11_Effective_stress/chi_model_fits.csv)
+    chi_model = "alonso_d2"  # same analysis (next best model within 1.4 AIC: weakly constrained)
+    phi_eff = 26.4  # same analysis
+    phi_eff_ci = (0.0, 38.0)  # same analysis
+    c_eff = 19.6  # same analysis
+    c_eff_ci = (-29.8, 69.1)  # same analysis
+
+
+class Tenerife_C(Tenerife_volcanic_clay):
+    """Tenerife horizon C."""
+    rhos = 2687.0  # Résultats/Densité/Pycno.xlsx, sheet Résultats rows 29-31 (pycnometer, mean of 3)
+    err_rhos = 33.5  # same rows
+    rhod = 936.7  # Résultats/Hydro/HYPROP/FichiersBruts_Résultats/HypropFit/Tenerife/{C4,C5,C6}.bhdx (mean of 3 rings)
+    err_rhod = 127.5  # same files
+    n = 0.651  # 1 - rhod/rhos
+    err_n = 0.052  # propagated from err_rhod, err_rhos
+    e = 1.87  # n/(1 - n)
+    err_e = 0.43  # propagated from err_rhod, err_rhos
+    D50 = 3.25e-3  # [mm] Résultats/Granulo/Laser/RésultatsBruts/C/2022_05_30_Ech C SON 10 mins.xlsx (mean of 3 runs)
+    Cu = 6.47  # same file
+    # vG fit on the HYPROP rings above + WP4C points of Résultats/Hydro/HYPROP/Calculs_SWRC.xlsx (ring C4)
+    theta_r_vg = 0.0  # fitted at its lower bound (not identifiable)
+    theta_s_vg = 0.645  # same fit
+    dtheta_s_vg = 0.026  # same fit
+    alpha_vg = 0.905  # same fit [1/kPa]
+    dalpha_vg = 0.728  # same fit
+    n_vg = 1.153  # same fit
+    dn_vg = 0.071  # same fit
+    wrc_recommended_model = "Durner"  # lowest AICc among vG and Durner fits of the same data
+    # allophane: not determined (no extraction result for C in PyroEtOxa_Tenerife.xls)
+    # Best χ model of the effective-stress analysis of the triaxial tests in Résultats/Triax (.res files)
+    # (Claude_drive_overview/11_Effective_stress/chi_model_fits.csv)
+    chi_model = "alonso_d1"  # same analysis
+    phi_eff = 26.6  # same analysis
+    phi_eff_ci = (0.0, 40.2)  # same analysis
+    c_eff = 41.5  # same analysis
+    c_eff_ci = (17.1, 66.0)  # same analysis
+
+
+class Ecuador_S1(Ecuador_volcanic_clay):
+    """Cayambe horizon S1."""
+    rhos = 2460.1  # Résultats/Densité/Pycno.xlsx, sheet Résultats rows 8-10 (pycnometer, mean of 3)
+    err_rhos = 88.8  # same rows
+    rhod = 1150.0  # Résultats/Hydro/HYPROP/FichiersBruts_Résultats/HypropFit/Equateur/S1-{1..7}.bhdx (mean of 7 rings)
+    err_rhod = 81.5  # same files
+    n = 0.533  # 1 - rhod/rhos
+    err_n = 0.050  # propagated from err_rhod, err_rhos
+    e = 1.14  # n/(1 - n)
+    err_e = 0.23  # propagated from err_rhod, err_rhos
+    D50 = 8.30e-3  # [mm] Résultats/Granulo/Laser/RésultatsBruts/S1/2022_05_30_Ech 1 SON 10 mins.xlsx (mean of 3 runs)
+    Cu = 5.61  # same file
+    # vG fit on the HYPROP rings above + WP4C points of Résultats/Hydro/HYPROP/Calculs_SWRC.xlsx (rings S1-1 to S1-7)
+    theta_r_vg = 0.0  # fitted at its lower bound (not identifiable)
+    theta_s_vg = 0.584  # same fit
+    dtheta_s_vg = 0.008  # same fit
+    alpha_vg = 0.0155  # same fit [1/kPa]
+    dalpha_vg = 0.0032  # same fit
+    n_vg = 1.490  # same fit
+    dn_vg = 0.156  # same fit
+    wrc_recommended_model = "vG"  # lowest AICc among vG and Durner fits of the same data
+    allophane = 0.75  # Résultats/Minéralo/Extractions/Oxalate_Ecuador.xlsx + Pyro_Ecuador.xls (1 replicate)
+
+
+class Ecuador_S2(Ecuador_volcanic_clay):
+    """Cayambe horizon S2."""
+    rhos = 2517.9  # Résultats/Densité/Pycno.xlsx, sheet Résultats rows 11-13 (pycnometer, mean of 3)
+    err_rhos = 105.6  # same rows
+    rhod = 1109.1  # Résultats/Hydro/HYPROP/FichiersBruts_Résultats/HypropFit/Equateur/S2-{1..7}.bhdx (mean of 7 rings)
+    err_rhod = 23.0  # same files
+    n = 0.560  # 1 - rhod/rhos
+    err_n = 0.028  # propagated from err_rhod, err_rhos
+    e = 1.27  # n/(1 - n)
+    err_e = 0.14  # propagated from err_rhod, err_rhos
+    D50 = 11.08e-3  # [mm] Résultats/Granulo/Laser/RésultatsBruts/S2/2022_05_30_Ech 2 SON 10 mins.xlsx (mean of 3 runs)
+    Cu = 6.06  # same file
+    # vG fit on the HYPROP rings above + WP4C points of Résultats/Hydro/HYPROP/Calculs_SWRC.xlsx (rings S2-1 to S2-7)
+    theta_r_vg = 0.0  # fitted at its lower bound (not identifiable)
+    theta_s_vg = 0.607  # same fit
+    dtheta_s_vg = 0.004  # same fit
+    alpha_vg = 0.0133  # same fit [1/kPa]
+    dalpha_vg = 0.0016  # same fit
+    n_vg = 1.419  # same fit
+    dn_vg = 0.070  # same fit
+    wrc_recommended_model = "vG"  # lowest AICc among vG and Durner fits of the same data
+    allophane = 2.33  # Résultats/Minéralo/Extractions/Oxalate_Ecuador.xlsx + Pyro_Ecuador.xls (mean of 3)
+
+
+class Ecuador_S3(Ecuador_volcanic_clay):
+    """Cayambe horizon S3."""
+    rhos = 2633.3  # Résultats/Densité/Pycno.xlsx, sheet Résultats rows 14-16 (pycnometer, mean of 3)
+    err_rhos = 23.2  # same rows
+    rhod = 1421.8  # Résultats/Hydro/HYPROP/FichiersBruts_Résultats/HypropFit/Equateur/S3-{1..6}.bhdx (mean of 6 rings)
+    err_rhod = 63.8  # same files
+    n = 0.460  # 1 - rhod/rhos
+    err_n = 0.029  # propagated from err_rhod, err_rhos
+    e = 0.85  # n/(1 - n)
+    err_e = 0.10  # propagated from err_rhod, err_rhos
+    D50 = 5.24e-3  # [mm] Résultats/Granulo/Laser/RésultatsBruts/S3/2022_05_30_Ech 3 SON 10 mins.xlsx (mean of 3 runs)
+    Cu = 5.49  # same file
+    # vG fit on the HYPROP rings above + WP4C points of Résultats/Hydro/HYPROP/Calculs_SWRC.xlsx (rings S3-1 to S3-6)
+    theta_r_vg = 0.0  # fitted at its lower bound (not identifiable)
+    theta_s_vg = 0.466  # same fit
+    dtheta_s_vg = 0.004  # same fit
+    alpha_vg = 0.0297  # same fit [1/kPa]
+    dalpha_vg = 0.0073  # same fit
+    n_vg = 1.237  # same fit
+    dn_vg = 0.080  # same fit
+    wrc_recommended_model = "vG"  # lowest AICc among vG and Durner fits of the same data
+    allophane = 0.45  # Résultats/Minéralo/Extractions/Oxalate_Ecuador.xlsx + Pyro_Ecuador.xls (mean of 3)
+
+
+class Iceland_D(Iceland_volcanic_clay):
+    """Iceland horizon D (horizon B in Nell's naming)."""
+    rhos = 2862.7  # Résultats/Densité/Pycno.xlsx, sheet Résultats rows 17-19 (pycnometer, mean of 3)
+    err_rhos = 50.3  # same rows
+    rhod = 570.0  # Nell_Islande/backup/résultats/hyprop/{D1,D2,D3}.bhdx (mean of 3 rings)
+    err_rhod = 34.2  # same files
+    n = 0.801  # 1 - rhod/rhos
+    err_n = 0.015  # propagated from err_rhod, err_rhos
+    e = 4.02  # n/(1 - n)
+    err_e = 0.39  # propagated from err_rhod, err_rhos
+    D50 = 8.36e-3  # [mm] Résultats/Granulo/Laser/RésultatsBruts/Islande/2_D.xlsx (sonication time not recorded, 2 min assumed)
+    Cu = 6.85  # same file
+    # vG fit on the HYPROP rings above + WP4C points of Nell_Islande/backup/résultats/hyprop/Hyprop.xlsx (ring D1)
+    theta_r_vg = 0.059  # same fit
+    theta_s_vg = 0.756  # same fit
+    dtheta_s_vg = 0.014  # same fit
+    alpha_vg = 0.445  # same fit [1/kPa]
+    dalpha_vg = 0.106  # same fit
+    n_vg = 1.303  # same fit
+    dn_vg = 0.048  # same fit
+    wrc_recommended_model = "Durner"  # lowest AICc among vG and Durner fits of the same data
+    allophane = 17.7  # Résultats/Minéralo/Extractions/Oxalate_Islande.xls + Pyro_Islande.xls (pyro row shift corrected)
+    ksat_cm_d = 201.6  # Nell_Islande/backup/résultats/KSAT/KSAT_D4_001.xlsx (falling head, 1 test)
+
+
+class Iceland_E(Iceland_volcanic_clay):
+    """Iceland horizon E (horizon 2AB in Nell's naming)."""
+    rhos = 2668.1  # Résultats/Densité/Pycno.xlsx, sheet Résultats rows 20-22 (pycnometer, mean of 3)
+    err_rhos = 91.1  # same rows
+    rhod = 580.5  # Nell_Islande/backup/résultats/hyprop/{E1,E2,E3}.bhdx (mean of 3 rings)
+    err_rhod = 204.5  # same files
+    n = 0.782  # 1 - rhod/rhos
+    err_n = 0.084  # propagated from err_rhod, err_rhos
+    e = 3.60  # n/(1 - n)
+    err_e = 2.03  # propagated from err_rhod, err_rhos
+    D50 = 9.70e-3  # [mm] Résultats/Granulo/Laser/RésultatsBruts/Islande/4_E.xlsx (sonication time not recorded, 2 min assumed)
+    Cu = 6.98  # same file
+    # vG fit on the HYPROP rings above + WP4C points of Nell_Islande/backup/résultats/hyprop/Hyprop.xlsx (ring E1)
+    theta_r_vg = 0.003  # same fit
+    theta_s_vg = 0.800  # same fit
+    dtheta_s_vg = 0.030  # same fit
+    alpha_vg = 0.166  # same fit [1/kPa]
+    dalpha_vg = 0.094  # same fit
+    n_vg = 1.264  # same fit
+    dn_vg = 0.104  # same fit
+    wrc_recommended_model = "vG"  # lowest AICc among vG and Durner fits of the same data
+    allophane = 17.1  # Résultats/Minéralo/Extractions/Oxalate_Islande.xls + Pyro_Islande.xls (pyro row shift corrected)
+    ksat_cm_d = 59.3  # Nell_Islande/backup/résultats/KSAT/KSAT_E4_001.xlsx (falling head, 1 test)
+
+
+class Iceland_F(Iceland_volcanic_clay):
+    """Iceland horizon F (horizon 3AB in Nell's naming)."""
+    rhos = 2691.6  # Résultats/Densité/Pycno.xlsx, sheet Résultats rows 23-25 (pycnometer, mean of 3)
+    err_rhos = 21.9  # same rows
+    rhod = 449.2  # Nell_Islande/backup/résultats/hyprop/{F1,F2,F3}.bhdx (mean of 3 rings)
+    err_rhod = 23.8  # same files
+    n = 0.833  # 1 - rhod/rhos
+    err_n = 0.010  # propagated from err_rhod, err_rhos
+    e = 4.99  # n/(1 - n)
+    err_e = 0.37  # propagated from err_rhod, err_rhos
+    D50 = 14.48e-3  # [mm] Résultats/Granulo/Laser/RésultatsBruts/Islande/6_F.xlsx (sonication time not recorded, 2 min assumed)
+    Cu = 8.62  # same file
+    # vG fit on the HYPROP rings above + WP4C points of Nell_Islande/backup/résultats/hyprop/Hyprop.xlsx (ring F1)
+    theta_r_vg = 0.0  # fitted at its lower bound (not identifiable)
+    theta_s_vg = 0.868  # same fit
+    dtheta_s_vg = 0.024  # same fit
+    alpha_vg = 0.371  # same fit [1/kPa]
+    dalpha_vg = 0.180  # same fit
+    n_vg = 1.183  # same fit
+    dn_vg = 0.055  # same fit
+    wrc_recommended_model = "vG"  # lowest AICc among vG and Durner fits of the same data
+    allophane = 22.7  # Résultats/Minéralo/Extractions/Oxalate_Islande.xls + Pyro_Islande.xls (pyro row shift corrected)
+    ksat_cm_d = 95.7  # Nell_Islande/backup/résultats/KSAT/KSAT_F4_001.xlsx (falling head, 1 test)
+
+
+class Iceland_HA(Iceland_volcanic_clay):
+    """Iceland horizon HA."""
+    D50 = 10.79e-3  # [mm] Résultats/Granulo/Laser/RésultatsBruts/Islande/1_HA.xlsx (sonication time not recorded, 2 min assumed)
+    Cu = 8.45  # same file
+    allophane = 18.3  # Résultats/Minéralo/Extractions/Oxalate_Islande.xls + Pyro_Islande.xls (pyro row shift corrected)
+
+
+class Iceland_CN(Iceland_volcanic_clay):
+    """Iceland horizon CN."""
+    D50 = 11.54e-3  # [mm] Résultats/Granulo/Laser/RésultatsBruts/Islande/3_CN.xlsx (sonication time not recorded, 2 min assumed)
+    Cu = 7.38  # same file
+    allophane = 14.0  # Résultats/Minéralo/Extractions/Oxalate_Islande.xls + Pyro_Islande.xls (pyro row shift corrected)
+
+
+class Iceland_CJ(Iceland_volcanic_clay):
+    """Iceland horizon CJ."""
+    D50 = 10.55e-3  # [mm] Résultats/Granulo/Laser/RésultatsBruts/Islande/5_CJ.xlsx (sonication time not recorded, 2 min assumed)
+    Cu = 5.54  # same file
+    allophane = 9.2  # Résultats/Minéralo/Extractions/Oxalate_Islande.xls + Pyro_Islande.xls (pyro row shift corrected)
+
+
+class Iceland_BP(Iceland_volcanic_clay):
+    """Iceland horizon BP."""
+    D50 = 17.77e-3  # [mm] Résultats/Granulo/Laser/RésultatsBruts/Islande/7_BP.xlsx (sonication time not recorded, 2 min assumed)
+    Cu = 7.20  # same file
+    allophane = 20.2  # Résultats/Minéralo/Extractions/Oxalate_Islande.xls + Pyro_Islande.xls (pyro row shift corrected)
+
+
+class Iceland_MP(Iceland_volcanic_clay):
+    """Iceland horizon MP."""
+    D50 = 9.82e-3  # [mm] Résultats/Granulo/Laser/RésultatsBruts/Islande/8_MP.xlsx (sonication time not recorded, 2 min assumed)
+    Cu = 7.00  # same file
+    allophane = 23.2  # Résultats/Minéralo/Extractions/Oxalate_Islande.xls + Pyro_Islande.xls (pyro row shift corrected)
+
+
+class Iceland_Eb(Iceland_volcanic_clay):
+    """Iceland horizon Eb."""
+    D50 = 13.20e-3  # [mm] Résultats/Granulo/Laser/RésultatsBruts/Islande/9_Eb.xlsx (sonication time not recorded, 2 min assumed)
+    Cu = 7.19  # same file
+    allophane = 15.7  # Résultats/Minéralo/Extractions/Oxalate_Islande.xls + Pyro_Islande.xls (pyro row shift corrected)
+
+
+# Soil code used in the volcanic soils database -> class
+VOLCANIC_SOILS = {"A": Tenerife_A, "B": Tenerife_B, "C": Tenerife_C,
+                  "S1": Ecuador_S1, "S2": Ecuador_S2, "S3": Ecuador_S3,
+                  "D": Iceland_D, "E": Iceland_E, "F": Iceland_F, "HA": Iceland_HA, "CN": Iceland_CN,
+                  "CJ": Iceland_CJ, "BP": Iceland_BP, "MP": Iceland_MP, "Eb": Iceland_Eb}

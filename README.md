@@ -17,7 +17,7 @@ pip install -e %USERPROFILE%\gfp_prog_tools
 Anywhere else, or as a dependency in a project's `requirements.txt`, pin a version tag:
 
 ```
-gfp_prog_tools @ git+https://github.com/gfp96/gfp_prog_tools.git@v0.5.2
+gfp_prog_tools @ git+https://github.com/gfp96/gfp_prog_tools.git@v0.6.0
 ```
 
 ## Claude Code conventions
@@ -27,6 +27,27 @@ Copy it to `%USERPROFILE%\.claude\CLAUDE.md` on each computer so it applies in e
 (append it if that file already exists).
 
 ## Versions
+
+### v0.6.0
+
+`core`:
+
+- Confidence intervals: when all replicates are identical (std = 0), or a `curve_fit` parameter has a zero
+  standard error, the functions now return a zero-width interval (half-width 0, bounds = mean) instead of NaN.
+  Works element-wise on arrays. A single replicate (n = 1) still gives NaN.
+
+`soils` (merged from soil_mechanics_test_analysis, which now imports these from gfp_prog_tools):
+
+- `Soil(name, Id=None)`: `Id` is optional; only set when given.
+- New `Soil` attribute `err_rhos = 25.0` kg/m3 and methods `Get_n_from_rhod`, `Get_e_from_n`, `Get_Sw_from_thetaw`
+  (each with `calculate_ci`), `get_factor_from_length_unit`, and `plot_granulometry(input_file, input_sheet,
+  output_file, fmt="pdf", ...)` (was `ftype=".pdf"`, which saved files with a double dot).
+- New `Clay(Soil)` class with van Genuchten retention attributes and `Get_theta_vg(suction)` /
+  `Get_suction_vg(theta)`, plus allophane content, Ksat and effective-stress strength attributes.
+- Volcanic soils: `Tenerife_volcanic_clay`, `Ecuador_volcanic_clay`, `Iceland_volcanic_clay` (site classes) and one
+  class per horizon (`Tenerife_A/B/C`, `Ecuador_S1/S2/S3`, `Iceland_D/E/F/HA/CN/CJ/BP/MP/Eb`), with default values
+  from the volcanic soils archive and the source of each value in a comment. `VOLCANIC_SOILS` maps soil codes to
+  classes.
 
 ### v0.5.2
 
