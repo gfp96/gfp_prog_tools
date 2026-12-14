@@ -17,7 +17,7 @@ pip install -e %USERPROFILE%\gfp_prog_tools
 Anywhere else, or as a dependency in a project's `requirements.txt`, pin a version tag:
 
 ```
-gfp_prog_tools @ git+https://github.com/gfp96/gfp_prog_tools.git@v0.6.0
+gfp_prog_tools @ git+https://github.com/gfp96/gfp_prog_tools.git@v0.6.1
 ```
 
 ## Claude Code conventions
@@ -27,6 +27,13 @@ Copy it to `%USERPROFILE%\.claude\CLAUDE.md` on each computer so it applies in e
 (append it if that file already exists).
 
 ## Versions
+
+### v0.6.1
+- `soils.py`: the site classes `Tenerife_volcanic_clay`, `Ecuador_volcanic_clay` and
+  `Iceland_volcanic_clay` now carry the particle density of their horizons (mean of the 9
+  pycnometer replicates recomputed from Maxime Delvoie's masses) instead of the generic 2650 kg/m3;
+  the Iceland horizons without a pycnometer test inherit the Iceland value. Comments of the horizon
+  values state that they are recomputed from the pycnometer masses.
 
 ### v0.6.0
 

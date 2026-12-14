@@ -1682,22 +1682,35 @@ class Clay(Soil):
 class Tenerife_volcanic_clay(Clay):
     """Volcanic soils of Tenerife (Canary Islands), horizons A, B and C."""
     data_origin = "Tenerife (Canary Islands), Drive_maxime archive"
+    # mean of the 9 pycnometer replicates of A, B and C, recomputed from Maxime's masses in
+    # Résultats/Densité/Pycno.xlsx (05_Particle_density/particle_density_long.csv)
+    rhos = 2749.0  # specific mass of the grains [kg/m3]
+    err_rhos = 43.2  # half-width of the 0.95 Student t ci over the 9 replicates [kg/m3]
 
 
 class Ecuador_volcanic_clay(Clay):
     """Volcanic soils of the Cayambe volcano (Ecuador), horizons S1, S2 and S3."""
     data_origin = "Cayambe (Ecuador), Drive_maxime archive"
+    # mean of the 9 pycnometer replicates of S1, S2 and S3, recomputed from Maxime's masses in
+    # Résultats/Densité/Pycno.xlsx (05_Particle_density/particle_density_long.csv)
+    rhos = 2537.1  # specific mass of the grains [kg/m3]
+    err_rhos = 62.5  # half-width of the 0.95 Student t ci over the 9 replicates [kg/m3]
 
 
 class Iceland_volcanic_clay(Clay):
     """Volcanic soils of Iceland, horizons HA, D, CN, E, CJ, F, BP, MP, Eb."""
     data_origin = "Iceland, Drive_maxime archive (Nell_Islande)"
+    # mean of the 9 pycnometer replicates of D, E and F (the only Iceland horizons measured),
+    # recomputed from Maxime's masses in Résultats/Densité/Pycno.xlsx
+    # (05_Particle_density/particle_density_long.csv); inherited by HA, CN, CJ, BP, MP, Eb
+    rhos = 2740.8  # specific mass of the grains [kg/m3]
+    err_rhos = 72.6  # half-width of the 0.95 Student t ci over the 9 replicates [kg/m3]
 
 
 class Tenerife_A(Tenerife_volcanic_clay):
     """Tenerife horizon A."""
-    rhos = 2812.0  # Résultats/Densité/Pycno.xlsx, sheet Résultats rows 26-28 (pycnometer, mean of 3)
-    err_rhos = 50.8  # same rows
+    rhos = 2812.0  # Résultats/Densité/Pycno.xlsx, sheet Résultats rows 26-28 (Maxime's pycnometer masses, ρs recomputed with ρw(25 °C) in 05_Particle_density, mean of 3; = Maxime's value ± 0.004 g/cm3)
+    err_rhos = 50.8  # half-width of the 0.95 Student t ci over the 3 replicates [kg/m3]
     rhod = 547.6  # Résultats/Hydro/HYPROP/FichiersBruts_Résultats/HypropFit/Tenerife/{A4full,A5,A6}.bhdx (mean of 3 rings)
     err_rhod = 51.6  # same files
     n = 0.805  # 1 - rhod/rhos
@@ -1727,8 +1740,8 @@ class Tenerife_A(Tenerife_volcanic_clay):
 
 class Tenerife_B(Tenerife_volcanic_clay):
     """Tenerife horizon B."""
-    rhos = 2748.1  # Résultats/Densité/Pycno.xlsx, sheet Résultats rows 5-7 (pycnometer, mean of 3)
-    err_rhos = 44.2  # same rows
+    rhos = 2748.1  # Résultats/Densité/Pycno.xlsx, sheet Résultats rows 5-7 (Maxime's pycnometer masses, ρs recomputed with ρw(25 °C) in 05_Particle_density, mean of 3; = Maxime's value ± 0.004 g/cm3)
+    err_rhos = 44.2  # half-width of the 0.95 Student t ci over the 3 replicates [kg/m3]
     rhod = 817.4  # Résultats/Hydro/HYPROP/FichiersBruts_Résultats/HypropFit/Tenerife/{B4,B5,B6}.bhdx (mean of 3 rings)
     err_rhod = 144.3  # same files
     n = 0.703  # 1 - rhod/rhos
@@ -1758,8 +1771,8 @@ class Tenerife_B(Tenerife_volcanic_clay):
 
 class Tenerife_C(Tenerife_volcanic_clay):
     """Tenerife horizon C."""
-    rhos = 2687.0  # Résultats/Densité/Pycno.xlsx, sheet Résultats rows 29-31 (pycnometer, mean of 3)
-    err_rhos = 33.5  # same rows
+    rhos = 2687.0  # Résultats/Densité/Pycno.xlsx, sheet Résultats rows 29-31 (Maxime's pycnometer masses, ρs recomputed with ρw(25 °C) in 05_Particle_density, mean of 3; = Maxime's value ± 0.004 g/cm3)
+    err_rhos = 33.5  # half-width of the 0.95 Student t ci over the 3 replicates [kg/m3]
     rhod = 936.7  # Résultats/Hydro/HYPROP/FichiersBruts_Résultats/HypropFit/Tenerife/{C4,C5,C6}.bhdx (mean of 3 rings)
     err_rhod = 127.5  # same files
     n = 0.651  # 1 - rhod/rhos
@@ -1789,8 +1802,8 @@ class Tenerife_C(Tenerife_volcanic_clay):
 
 class Ecuador_S1(Ecuador_volcanic_clay):
     """Cayambe horizon S1."""
-    rhos = 2460.1  # Résultats/Densité/Pycno.xlsx, sheet Résultats rows 8-10 (pycnometer, mean of 3)
-    err_rhos = 88.8  # same rows
+    rhos = 2460.1  # Résultats/Densité/Pycno.xlsx, sheet Résultats rows 8-10 (Maxime's pycnometer masses, ρs recomputed with ρw(25 °C) in 05_Particle_density, mean of 3; = Maxime's value ± 0.004 g/cm3)
+    err_rhos = 88.8  # half-width of the 0.95 Student t ci over the 3 replicates [kg/m3]
     rhod = 1150.0  # Résultats/Hydro/HYPROP/FichiersBruts_Résultats/HypropFit/Equateur/S1-{1..7}.bhdx (mean of 7 rings)
     err_rhod = 81.5  # same files
     n = 0.533  # 1 - rhod/rhos
@@ -1813,8 +1826,8 @@ class Ecuador_S1(Ecuador_volcanic_clay):
 
 class Ecuador_S2(Ecuador_volcanic_clay):
     """Cayambe horizon S2."""
-    rhos = 2517.9  # Résultats/Densité/Pycno.xlsx, sheet Résultats rows 11-13 (pycnometer, mean of 3)
-    err_rhos = 105.6  # same rows
+    rhos = 2517.9  # Résultats/Densité/Pycno.xlsx, sheet Résultats rows 11-13 (Maxime's pycnometer masses, ρs recomputed with ρw(25 °C) in 05_Particle_density, mean of 3; = Maxime's value ± 0.004 g/cm3)
+    err_rhos = 105.6  # half-width of the 0.95 Student t ci over the 3 replicates [kg/m3]
     rhod = 1109.1  # Résultats/Hydro/HYPROP/FichiersBruts_Résultats/HypropFit/Equateur/S2-{1..7}.bhdx (mean of 7 rings)
     err_rhod = 23.0  # same files
     n = 0.560  # 1 - rhod/rhos
@@ -1837,8 +1850,8 @@ class Ecuador_S2(Ecuador_volcanic_clay):
 
 class Ecuador_S3(Ecuador_volcanic_clay):
     """Cayambe horizon S3."""
-    rhos = 2633.3  # Résultats/Densité/Pycno.xlsx, sheet Résultats rows 14-16 (pycnometer, mean of 3)
-    err_rhos = 23.2  # same rows
+    rhos = 2633.3  # Résultats/Densité/Pycno.xlsx, sheet Résultats rows 14-16 (Maxime's pycnometer masses, ρs recomputed with ρw(25 °C) in 05_Particle_density, mean of 3; = Maxime's value ± 0.004 g/cm3)
+    err_rhos = 23.2  # half-width of the 0.95 Student t ci over the 3 replicates [kg/m3]
     rhod = 1421.8  # Résultats/Hydro/HYPROP/FichiersBruts_Résultats/HypropFit/Equateur/S3-{1..6}.bhdx (mean of 6 rings)
     err_rhod = 63.8  # same files
     n = 0.460  # 1 - rhod/rhos
@@ -1861,8 +1874,8 @@ class Ecuador_S3(Ecuador_volcanic_clay):
 
 class Iceland_D(Iceland_volcanic_clay):
     """Iceland horizon D (horizon B in Nell's naming)."""
-    rhos = 2862.7  # Résultats/Densité/Pycno.xlsx, sheet Résultats rows 17-19 (pycnometer, mean of 3)
-    err_rhos = 50.3  # same rows
+    rhos = 2862.7  # Résultats/Densité/Pycno.xlsx, sheet Résultats rows 17-19 (Maxime's pycnometer masses, ρs recomputed with ρw(25 °C) in 05_Particle_density, mean of 3; = Maxime's value ± 0.004 g/cm3)
+    err_rhos = 50.3  # half-width of the 0.95 Student t ci over the 3 replicates [kg/m3]
     rhod = 570.0  # Nell_Islande/backup/résultats/hyprop/{D1,D2,D3}.bhdx (mean of 3 rings)
     err_rhod = 34.2  # same files
     n = 0.801  # 1 - rhod/rhos
@@ -1886,8 +1899,8 @@ class Iceland_D(Iceland_volcanic_clay):
 
 class Iceland_E(Iceland_volcanic_clay):
     """Iceland horizon E (horizon 2AB in Nell's naming)."""
-    rhos = 2668.1  # Résultats/Densité/Pycno.xlsx, sheet Résultats rows 20-22 (pycnometer, mean of 3)
-    err_rhos = 91.1  # same rows
+    rhos = 2668.1  # Résultats/Densité/Pycno.xlsx, sheet Résultats rows 20-22 (Maxime's pycnometer masses, ρs recomputed with ρw(25 °C) in 05_Particle_density, mean of 3; = Maxime's value ± 0.004 g/cm3)
+    err_rhos = 91.1  # half-width of the 0.95 Student t ci over the 3 replicates [kg/m3]
     rhod = 580.5  # Nell_Islande/backup/résultats/hyprop/{E1,E2,E3}.bhdx (mean of 3 rings)
     err_rhod = 204.5  # same files
     n = 0.782  # 1 - rhod/rhos
@@ -1911,8 +1924,8 @@ class Iceland_E(Iceland_volcanic_clay):
 
 class Iceland_F(Iceland_volcanic_clay):
     """Iceland horizon F (horizon 3AB in Nell's naming)."""
-    rhos = 2691.6  # Résultats/Densité/Pycno.xlsx, sheet Résultats rows 23-25 (pycnometer, mean of 3)
-    err_rhos = 21.9  # same rows
+    rhos = 2691.6  # Résultats/Densité/Pycno.xlsx, sheet Résultats rows 23-25 (Maxime's pycnometer masses, ρs recomputed with ρw(25 °C) in 05_Particle_density, mean of 3; = Maxime's value ± 0.004 g/cm3)
+    err_rhos = 21.9  # half-width of the 0.95 Student t ci over the 3 replicates [kg/m3]
     rhod = 449.2  # Nell_Islande/backup/résultats/hyprop/{F1,F2,F3}.bhdx (mean of 3 rings)
     err_rhod = 23.8  # same files
     n = 0.833  # 1 - rhod/rhos
@@ -1935,42 +1948,42 @@ class Iceland_F(Iceland_volcanic_clay):
 
 
 class Iceland_HA(Iceland_volcanic_clay):
-    """Iceland horizon HA."""
+    """Iceland horizon HA (no pycnometer test: rhos inherited from Iceland_volcanic_clay)."""
     D50 = 10.79e-3  # [mm] Résultats/Granulo/Laser/RésultatsBruts/Islande/1_HA.xlsx (sonication time not recorded, 2 min assumed)
     Cu = 8.45  # same file
     allophane = 18.3  # Résultats/Minéralo/Extractions/Oxalate_Islande.xls + Pyro_Islande.xls (pyro row shift corrected)
 
 
 class Iceland_CN(Iceland_volcanic_clay):
-    """Iceland horizon CN."""
+    """Iceland horizon CN (no pycnometer test: rhos inherited from Iceland_volcanic_clay)."""
     D50 = 11.54e-3  # [mm] Résultats/Granulo/Laser/RésultatsBruts/Islande/3_CN.xlsx (sonication time not recorded, 2 min assumed)
     Cu = 7.38  # same file
     allophane = 14.0  # Résultats/Minéralo/Extractions/Oxalate_Islande.xls + Pyro_Islande.xls (pyro row shift corrected)
 
 
 class Iceland_CJ(Iceland_volcanic_clay):
-    """Iceland horizon CJ."""
+    """Iceland horizon CJ (no pycnometer test: rhos inherited from Iceland_volcanic_clay)."""
     D50 = 10.55e-3  # [mm] Résultats/Granulo/Laser/RésultatsBruts/Islande/5_CJ.xlsx (sonication time not recorded, 2 min assumed)
     Cu = 5.54  # same file
     allophane = 9.2  # Résultats/Minéralo/Extractions/Oxalate_Islande.xls + Pyro_Islande.xls (pyro row shift corrected)
 
 
 class Iceland_BP(Iceland_volcanic_clay):
-    """Iceland horizon BP."""
+    """Iceland horizon BP (no pycnometer test: rhos inherited from Iceland_volcanic_clay)."""
     D50 = 17.77e-3  # [mm] Résultats/Granulo/Laser/RésultatsBruts/Islande/7_BP.xlsx (sonication time not recorded, 2 min assumed)
     Cu = 7.20  # same file
     allophane = 20.2  # Résultats/Minéralo/Extractions/Oxalate_Islande.xls + Pyro_Islande.xls (pyro row shift corrected)
 
 
 class Iceland_MP(Iceland_volcanic_clay):
-    """Iceland horizon MP."""
+    """Iceland horizon MP (no pycnometer test: rhos inherited from Iceland_volcanic_clay)."""
     D50 = 9.82e-3  # [mm] Résultats/Granulo/Laser/RésultatsBruts/Islande/8_MP.xlsx (sonication time not recorded, 2 min assumed)
     Cu = 7.00  # same file
     allophane = 23.2  # Résultats/Minéralo/Extractions/Oxalate_Islande.xls + Pyro_Islande.xls (pyro row shift corrected)
 
 
 class Iceland_Eb(Iceland_volcanic_clay):
-    """Iceland horizon Eb."""
+    """Iceland horizon Eb (no pycnometer test: rhos inherited from Iceland_volcanic_clay)."""
     D50 = 13.20e-3  # [mm] Résultats/Granulo/Laser/RésultatsBruts/Islande/9_Eb.xlsx (sonication time not recorded, 2 min assumed)
     Cu = 7.19  # same file
     allophane = 15.7  # Résultats/Minéralo/Extractions/Oxalate_Islande.xls + Pyro_Islande.xls (pyro row shift corrected)
